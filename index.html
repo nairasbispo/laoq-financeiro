@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle Financeiro LAOQ</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #f0f4f7; color: #222; }
+
+  header { background: #1A4D64; color: white; padding: 20px; text-align: center; border-bottom: 4px solid #D68B35; }
+  header h1 { font-size: 1.3rem; margin-bottom: 5px; }
+  .pix { background: rgba(255,255,255,0.1); padding: 8px; border-radius: 6px; font-size: 0.8rem; display: inline-block; }
+
+  .saldo-box { background: white; margin: 15px auto; max-width: 960px; padding: 20px; border-radius: 8px; display: flex; justify-content: space-around; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+  .saldo-info { text-align: center; }
+  .saldo-valor { font-size: 1.5rem; font-weight: bold; display: block; }
+  .saldo-label { font-size: 0.75rem; color: #666; text-transform: uppercase; }
+
+  .container { max-width: 960px; margin: 0 auto; padding: 0 15px 40px; }
+  .tabs { display: flex; gap: 5px; margin-bottom: 15px; }
+  .tabs button { flex: 1; padding: 10px; border: 2px solid #1A4D64; background: white; color: #1A4D64; font-weight: bold; border-radius: 6px; cursor: pointer; }
+  .tabs button.ativo { background: #1A4D64; color: white; }
+
+  .aba { display: none; background: white; border-radius: 8px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+  .aba.ativo { display: block; }
+
+  h2 { font-size: 1rem; color: #1A4D64; margin-bottom: 15px; border-left: 4px solid #D68B35; padding-left: 10px; }
+  input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; margin-bottom: 10px; font-size: 0.9rem; }
+  
+  .btn { padding: 10px 20px; background: #D68B35; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
+  .btn-sm { padding: 3px 8px; font-size: 0.7rem; border-radius: 4px; border: none; cursor: pointer; font-weight: bold; }
+  .btn-verde { background: #27ae60; color: white; }
+  .btn-excluir { background: #e74c3c; color: white; padding: 5px 10px; font-size: 0.75rem; border-radius: 4px; border: none; cursor: pointer; }
+
+  /* MATRIZ */
+  .tabela-wrap { overflow-x: auto; margin-top: 15px; border: 1px solid #eee; border-radius: 6px; }
+  table { width: 100%; border-collapse: collapse; background: white; min-width: 600px; }
+  th { background: #f8f9fa; padding: 12px; font-size: 0.75rem; color: #1A4D64; border-bottom: 2px solid #eee; }
+  td { padding: 10px; border-bottom: 1px solid #eee; text-align: center; font-size: 0.85rem; }
+  td:first-child { text-align: left; font-weight: bold; position: sticky; left: 0; background: white; border-right: 1px solid #eee; }
+
+  .status-pago { color: #27ae60; font-weight: bold; }
+  .upload-icon { cursor: pointer; color: #1A4D64; margin-left: 5px; font-size: 1rem; text-decoration: none; }
+  .upload-btn-hidden { position: relative; display: inline-block; overflow: hidden; vertical-align: middle; }
+  .upload-btn-hidden input { position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; width: 20px; }
+
+  .meses-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .mes-check { border: 1px solid #ccc; padding: 8px; border-radius: 6px; font-size: 0.8rem; cursor: pointer; text-align: center; }
+  .mes-check.marcado { background: #1A4D64; color: white; }
+  .mes-check input { display: none; }
+
+  .membro-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f5f5f5; }
+
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 8px; opacity: 0; transition: 0.3s; z-index: 1000; }
+  #toast.show { opacity: 1; }
+  
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 500; align-items: center; justify-content: center; }
+  .modal-bg.show { display: flex; }
+  .modal { background: white; padding: 20px; border-radius: 10px; width: 300px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Controle Financeiro LAOQ</h1>
+  <div class="pix"><b>PIX:</b> 71991178665 &nbsp;·&nbsp; Naira Bispo</div>
+</header>
+
+<div class="saldo-box">
+  <div class="saldo-info">
+    <span class="saldo-label">Em Caixa</span>
+    <span class="saldo-valor" id="saldo">R$ 0,00</span>
+  </div>
+  <div class="saldo-info">
+    <span class="saldo-label">Total Saídas</span>
+    <span class="saldo-valor" id="totalSaidas" style="color:#c0392b">R$ 0,00</span>
+  </div>
+</div>
+
+<div class="container">
+  <div class="tabs">
+    <button class="ativo" onclick="trocarAba('mensalidades', this)">Mensalidades</button>
+    <button onclick="trocarAba('balanco', this)">Balanço</button>
+    <button onclick="trocarAba('cadastros', this)">Cadastros</button>
+  </div>
+
+  <!-- MATRIZ -->
+  <div id="mensalidades" class="aba ativo">
+    <h2>Acompanhamento</h2>
+    <div style="display:flex; gap:10px;">
+      <input type="text" id="filtroSemestre" placeholder="Semestre (Ex: 2026.1)">
+      <button class="btn" style="margin-top:-10px" onclick="buscarPagamentos()">Buscar</button>
+    </div>
+    <div id="tabelaWrap"></div>
+  </div>
+
+  <!-- BALANÇO -->
+  <div id="balanco" class="aba">
+    <h2>Nova Movimentação</h2>
+    <select id="tipoMov"><option value="entrada">Entrada</option><option value="saida">Saída</option></select>
+    <input type="date" id="dataMov">
+    <input type="text" id="descMov" placeholder="Descrição">
+    <input type="number" id="valorMov" placeholder="Valor R$">
+    <button class="btn" onclick="salvarMov()">Registrar</button>
+  </div>
+
+  <!-- CADASTROS -->
+  <div id="cadastros" class="aba">
+    <h2>Novo Membro</h2>
+    <input type="text" id="nomeMemb" placeholder="Nome Completo">
+    <input type="text" id="semMemb" placeholder="Semestre entrada">
+    <button class="btn" onclick="salvarMembro()">Cadastrar</button>
+    <hr style="margin:20px 0; border:0; border-top:1px solid #eee">
+    <h3>Membros Ativos</h3>
+    <div id="listaMembros"></div>
+
+    <hr style="margin:20px 0; border:0; border-top:1px solid #eee">
+    <h2>Configurar Semestre</h2>
+    <input type="text" id="nomeSem" placeholder="Nome do Semestre">
+    <div class="meses-grid" id="mesesGrid"></div>
+    <button class="btn" style="margin-top:15px" onclick="salvarSemestre()">Salvar Semestre</button>
+  </div>
+</div>
+
+<!-- MODAL PAGAMENTO -->
+<div class="modal-bg" id="modalPag">
+  <div class="modal">
+    <h3>Confirmar R$ 10,00</h3>
+    <p id="modalDesc" style="margin:10px 0; font-size:0.8rem; color:#666"></p>
+    <input type="date" id="modalData">
+    <div style="display:flex; gap:10px; margin-top:10px">
+      <button class="btn-sm" style="background:#ccc" onclick="fecharModal()">Sair</button>
+      <button class="btn-sm btn-verde" onclick="confirmarPagModal()">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const { createClient } = supabase;
+const db = createClient(
+  'https://wleqkeutfncdpyfkmjqi.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndsZXFrZXV0Zm5jZHB5ZmttanFpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc4MjkxNTUsImV4cCI6MjA5MzQwNTE1NX0.YMXw-81Qlxj0w9_OI3cL2QcKgDFCUQfNCk4fWrFvNDw'
+);
+
+const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
+function toast(m) { const e = document.getElementById('toast'); e.textContent = m; e.className = 'show'; setTimeout(() => e.className = '', 3000); }
+
+function trocarAba(id, btn) {
+  document.querySelectorAll('.aba').forEach(a => a.classList.remove('ativo'));
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('ativo'));
+  document.getElementById(id).classList.add('ativo'); btn.classList.add('ativo');
+  if(id === 'cadastros') carregarMembros();
+}
+
+async function carregarSaldo() {
+  let e = 0, s = 0, m = 0;
+  const { data: d1 } = await db.from('movimentacoes_caixa').select('tipo, valor');
+  (d1 || []).forEach(x => x.tipo === 'entrada' ? e += +x.valor : s += +x.valor);
+  const { data: d2 } = await db.from('pagamentos').select('valor').eq('pago', true);
+  (d2 || []).forEach(x => m += +x.valor);
+  const total = (e + m) - s;
+  document.getElementById('saldo').textContent = 'R$ ' + total.toLocaleString('pt-BR', {min:2});
+  document.getElementById('totalSaidas').textContent = 'R$ ' + s.toLocaleString('pt-BR', {min:2});
+}
+
+// --- MATRIZ COM UPLOAD ---
+async function buscarPagamentos() {
+  const semNome = document.getElementById('filtroSemestre').value.trim();
+  const wrap = document.getElementById('tabelaWrap');
+  if(!semNome) return toast('Digite o semestre');
+  wrap.innerHTML = 'Carregando...';
+
+  const { data: sem } = await db.from('semestres').select('*').eq('nome', semNome).maybeSingle();
+  if(!sem) { wrap.innerHTML = 'Semestre não cadastrado.'; return; }
+
+  const meses = sem.meses.split(',');
+  const { data: mems } = await db.from('membros').select('*').order('nome');
+  const { data: pags } = await db.from('pagamentos').select('*').eq('semestre_id', sem.id);
+
+  let h = `<table><thead><tr><th>Membro</th>`;
+  meses.forEach(ms => h += `<th>${ms}</th>`);
+  h += `</tr></thead><tbody>`;
+
+  mems.forEach(m => {
+    h += `<tr><td>${m.nome}</td>`;
+    meses.forEach(ms => {
+      const p = (pags || []).find(x => x.membro_id === m.id && x.mes === ms);
+      if(p?.pago) {
+        const linkComp = p.comprovante_url ? `<a href="${p.comprovante_url}" target="_blank" class="upload-icon">📄</a>` : 
+          `<div class="upload-btn-hidden"><span class="upload-icon">📎</span><input type="file" onchange="fazerUpload(event,'${p.id}')"></div>`;
+        h += `<td><span class="status-pago">OK</span> ${linkComp}</td>`;
+      } else {
+        h += `<td><button class="btn-sm btn-verde" onclick="abrirModal('${m.id}','${sem.id}','${ms}','${m.nome}')">Pagar</button></td>`;
+      }
+    });
+    h += `</tr>`;
+  });
+  wrap.innerHTML = `<div class="tabela-wrap">${h}</tbody></table></div>`;
+}
+
+async function fazerUpload(ev, pagId) {
+  const file = ev.target.files[0]; if(!file) return;
+  toast('Enviando...');
+  const path = `comp_${pagId}_${Date.now()}`;
+  const { error: err } = await db.storage.from('comprovantes').upload(path, file);
+  if(err) return toast('Erro no arquivo');
+  const { data: url } = db.storage.from('comprovantes').getPublicUrl(path);
+  await db.from('pagamentos').update({ comprovante_url: url.publicUrl }).eq('id', pagId);
+  toast('Comprovante salvo!'); buscarPagamentos();
+}
+
+// --- MODAL ---
+let _p = null;
+function abrirModal(mid, sid, mes, nome) {
+  _p = { mid, sid, mes };
+  document.getElementById('modalDesc').textContent = `${nome} - ${mes}`;
+  document.getElementById('modalData').value = new Date().toISOString().split('T')[0];
+  document.getElementById('modalPag').classList.add('show');
+}
+function fecharModal() { document.getElementById('modalPag').classList.remove('show'); }
+
+async function confirmarPagModal() {
+  const dt = document.getElementById('modalData').value;
+  if(!dt) return toast('Data obrigatória');
+  const { error } = await db.from('pagamentos').insert([{ 
+    membro_id: _p.mid, semestre_id: _p.sid, mes: _p.mes, valor: 10, pago: true, data_pagamento: dt 
+  }]);
+  if(error) toast('Erro ao salvar');
+  else { toast('Salvo!'); fecharModal(); buscarPagamentos(); carregarSaldo(); }
+}
+
+// --- CADASTROS ---
+async function carregarMembros() {
+  const { data } = await db.from('membros').select('*').order('nome');
+  document.getElementById('listaMembros').innerHTML = (data || []).map(m => `
+    <div class="membro-item">
+      <span>${m.nome} <small>(${m.semestre_entrada})</small></span>
+      <button class="btn-excluir" onclick="excluirMembro('${m.id}','${m.nome}')">Excluir</button>
+    </div>`).join('');
+}
+
+async function excluirMembro(id, nome) {
+  if(!confirm(`Excluir ${nome}? Isso apaga também os pagamentos.`)) return;
+  await db.from('pagamentos').delete().eq('membro_id', id);
+  const { error } = await db.from('membros').delete().eq('id', id);
+  if(error) toast('Erro ao excluir');
+  else { toast('Membro removido'); carregarMembros(); carregarSaldo(); }
+}
+
+async function salvarMembro() {
+  const n = document.getElementById('nomeMemb').value;
+  const s = document.getElementById('semMemb').value;
+  if(!n || !s) return toast('Preencha os campos');
+  await db.from('membros').insert([{ nome: n, semestre_entrada: s }]);
+  document.getElementById('nomeMemb').value = ''; carregarMembros(); toast('Cadastrado!');
+}
+
+async function salvarSemestre() {
+  const n = document.getElementById('nomeSem').value.trim();
+  const m = MESES.filter((_, i) => document.getElementById('mc-' + i).querySelector('input').checked);
+  if(!n || m.length === 0) return toast('Nome e meses necessários');
+  const { data: ex } = await db.from('semestres').select('id').eq('nome', n).maybeSingle();
+  if(ex) await db.from('semestres').update({ meses: m.join(',') }).eq('id', ex.id);
+  else await db.from('semestres').insert([{ nome: n, meses: m.join(',') }]);
+  toast('Semestre salvo!');
+}
+
+async function salvarMov() {
+  const d = { tipo: document.getElementById('tipoMov').value, data_movimentacao: document.getElementById('dataMov').value, 
+              descricao: document.getElementById('descMov').value, valor: parseFloat(document.getElementById('valorMov').value) };
+  if(!d.valor) return toast('Preencha o valor');
+  await db.from('movimentacoes_caixa').insert([d]);
+  toast('Registrado!'); carregarSaldo();
+}
+
+// --- INIT ---
+function buildMeses() {
+  document.getElementById('mesesGrid').innerHTML = MESES.map((m, i) => `
+    <label class="mes-check" id="mc-${i}" onclick="toggleMes(${i})">
+      <input type="checkbox" value="${m}"> ${m}
+    </label>`).join('');
+}
+function toggleMes(i) {
+  const e = document.getElementById('mc-' + i);
+  const c = e.querySelector('input');
+  c.checked = !c.checked; e.classList.toggle('marcado', c.checked);
+}
+
+buildMeses();
+carregarSaldo();
+</script>
+</body>
+</html>
